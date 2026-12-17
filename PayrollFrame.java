@@ -326,4 +326,120 @@ public class PayrollFrame extends BaseModuleFrame {
 
             pst.executeUpdate();
             showSuccess("Payroll report saved successfully!");
-            loadData(txtSearch.get
+            loadData(txtSearch.getText().trim());
+        } catch (SQLException ex) {
+            showError("Error saving payroll: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    protected void loadData(String keyword) {
+        tableModel.setRowCount(0);
+        double sumGross = 0, sumDed = 0, sumNet = 0;
+
+        String sql = "SELECT p.payroll_id, p.employee_id, e.full_name, p.pay_period, p.days_worked, " +
+                     "p.daily_rate, p.basic_salary, p.overtime_allowance, p.gross_salary, " +
+                     "p.total_deductions, p.net_pay " +
+                     "FROM payroll p JOIN employees e ON p.employee_id = e.employee_id " +
+                     "WHERE e.full_name LIKE ? OR p.pay_period LIKE ? " +
+                     "ORDER BY p.payroll_id DESC";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pst = conn.prepareStatement(sql)) {
+            String pattern = "%" + keyword + "%";
+            pst.setString(1, pattern);
+            pst.setString(2, pattern);
+
+            try (ResultSet rs = pst.executeQuery()) {
+                while (rs.next()) {
+                    double gross = rs.getDouble("gross_salary");
+                    double ded = rs.getDouble("total_deductions");
+                    double net = rs.getDouble("net_pay");
+                    sumGross += gross;
+                    sumDed += ded;
+                    sumNet += net;
+
+                    tableModel.addRow(new Object[]{
+                        rs.getInt("payroll_id"),
+                        rs.getInt("employee_id"),
+                        rs.getString("full_name"),
+                        rs.getString("pay_period"),
+                        String.format("%.2f", rs.getDouble("days_worked")),
+                        String.format("%.2f", rs.getDouble("daily_rate")),
+                        String.format("%.2f", rs.getDouble("basic_salary")),
+                        String.format("%.2f", rs.getDouble("overtime_allowance")),
+                        String.format("%.2f", gross),
+                        String.format("%.2f", ded),
+                        String.format("%.2f", net)
+                    });
+                }
+            }
+        } catch (SQLException ex) {
+            showError("Error loading payroll reports: " + ex.getMessage());
+        }
+
+        lblSummary.setText(String.format(
+            "Total Records: %d  |  Total Gross: ₱%.2f  |  Total Deductions: ₱%.2f  |  Total Net Pay: ₱%.2f",
+            tableModel.getRowCount(), sumGross, sumDed, sumNet
+        ));
+    }
+
+    private void viewPayslip() {
+        int row = tblPayroll.getSelectedRow();
+        if (row < 0) {
+            showWarning("Select a payroll record from the table first.");
+            return;
+        }
+
+        String payslip = String.format(
+            "====================================\n" +
+            "          EMPLOYEE PAYSLIP          \n" +
+            "====================================\n" +
+            "Payroll ID   : %s\n" +
+            "Employee     : %s (ID: %s)\n" +
+            "Pay Period   : %s\n" +
+            "------------------------------------\n" +
+            "Days Worked  : %s\n" +
+            "Daily Rate   : ₱%s\n" +
+            "Basic Salary : ₱%s\n" +
+            "Allowance/OT : ₱%s\n" +
+            "Gross Salary : ₱%s\n" +
+            "------------------------------------\n" +
+            "Total Ded.   : ₱%s\n" +
+            "NET PAY      : ₱%s\n" +
+            "====================================",
+            tableModel.getValueAt(row, 0),
+            tableModel.getValueAt(row, 2), tableModel.getValueAt(row, 1),
+            tableModel.getValueAt(row, 3),
+            tableModel.getValueAt(row, 4),
+            tableModel.getValueAt(row, 5),
+            tableModel.getValueAt(row, 6),
+            tableModel.getValueAt(row, 7),
+            tableModel.getValueAt(row, 8),
+            tableModel.getValueAt(row, 9),
+            tableModel.getValueAt(row, 10)
+        );
+
+        JTextArea area = new JTextArea(payslip);
+        area.setFont(new Font("Monospaced", Font.PLAIN, 13));
+        area.setEditable(false);
+        JOptionPane.showMessageDialog(this, new JScrollPane(area), "Payslip Report", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void deletePayroll() {
+        if (selectedPayrollId == -1) {
+            showWarning("Please select a record from the table first.");
+            return;
+        }
+        if (!confirmAction("Delete this payroll record?")) return;
+
+        String sql = "DELETE FROM payroll WHERE payroll_id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pst = conn.prepareStatement(sql)) {
+            pst.setInt(1, selectedPayrollId);
+            pst.executeUpdate();
+            selectedPayrollId = -1;
+            showSuccess("Payroll record deleted successfully!");
+            loadData(txtSearch.getText().trim());
+        } catch (SQLException ex) {
+            showError("Error deleting record: " + ex.getMessage())
