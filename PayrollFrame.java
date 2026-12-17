@@ -442,4 +442,51 @@ public class PayrollFrame extends BaseModuleFrame {
             showSuccess("Payroll record deleted successfully!");
             loadData(txtSearch.getText().trim());
         } catch (SQLException ex) {
-            showError("Error deleting record: " + ex.getMessage())
+            showError("Error deleting record: " + ex.getMessage());
+        }
+    }
+
+    @Override
+    protected void clearForm() {
+        selectedPayrollId = -1;
+        txtDaysWorked.setText("0.00");
+        txtDailyRate.setText("0.00");
+        txtBasicSalary.setText("0.00");
+        txtAllowance.setText("0.00");
+        txtGrossSalary.setText("0.00");
+        txtSSS.setText("0.00");
+        txtPhilHealth.setText("0.00");
+        txtPagIbig.setText("100.00");
+        txtOtherDed.setText("0.00");
+        txtTotalDed.setText("0.00");
+        txtNetPay.setText("0.00");
+        tblPayroll.clearSelection();
+    }
+
+    private Date parseDate(String text, String fieldName) {
+        try {
+            return Date.valueOf(LocalDate.parse(text));
+        } catch (DateTimeParseException e) {
+            showWarning("Invalid " + fieldName + ". Use YYYY-MM-DD.");
+            return null;
+        }
+    }
+
+    private double parseAmount(String text, String fieldName) {
+        try {
+            double val = Double.parseDouble(text);
+            if (val < 0) {
+                showWarning(fieldName + " cannot be negative.");
+                return -1;
+            }
+            return val;
+        } catch (NumberFormatException e) {
+            showWarning("Invalid number in " + fieldName + ".");
+            return -1;
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new PayrollFrame().setVisible(true));
+    }
+}
