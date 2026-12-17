@@ -223,4 +223,107 @@ public class PayrollFrame extends BaseModuleFrame {
         String sqlRate = "SELECT daily_rate FROM salary_rates WHERE employee_id = ?";
 
         try (Connection conn = DBConnection.getConnection()) {
-            try (PreparedStatement pst = conn.prep
+            try (PreparedStatement pst = conn.prepareStatement(sqlDays)) {
+                pst.setInt(1, emp.getEmployeeId());
+                pst.setDate(2, startDate);
+                pst.setDate(3, endDate);
+                try (ResultSet rs = pst.executeQuery()) {
+                    if (rs.next()) {
+                        daysWorked = rs.getDouble("total_days");
+                    }
+                }
+            }
+
+            try (PreparedStatement pst = conn.prepareStatement(sqlRate)) {
+                pst.setInt(1, emp.getEmployeeId());
+                try (ResultSet rs = pst.executeQuery()) {
+                    if (rs.next()) {
+                        dailyRate = rs.getDouble("daily_rate");
+                    } else {
+                        showWarning("No daily rate found for " + emp.getFullName() + " in salary_rates.");
+                        return;
+                    }
+                }
+            }
+        } catch (SQLException ex) {
+            showError("Error computing payroll: " + ex.getMessage());
+            return;
+        }
+
+        double allowance = parseAmount(txtAllowance.getText().trim(), "OT / Allowance");
+        double otherDed = parseAmount(txtOtherDed.getText().trim(), "Other Deductions");
+        if (allowance < 0 || otherDed < 0) return;
+
+        // 3. Calculate Basic Salary & Gross Salary
+        double basicSalary = daysWorked * dailyRate;
+        double grossSalary = basicSalary + allowance;
+
+        // 4. Calculate Deductions (SSS 4.5%, PhilHealth 2.5%, Pag-IBIG default 100 if gross > 0)
+        double sss = grossSalary > 0 ? Math.round(grossSalary * 0.045 * 100.0) / 100.0 : 0.0;
+        double philHealth = grossSalary > 0 ? Math.round(grossSalary * 0.025 * 100.0) / 100.0 : 0.0;
+        double pagIbig = grossSalary > 0 ? parseAmount(txtPagIbig.getText().trim(), "Pag-IBIG") : 0.0;
+        if (pagIbig < 0) return;
+
+        double totalDeductions = sss + philHealth + pagIbig + otherDed;
+        double netPay = grossSalary - totalDeductions;
+
+        txtDaysWorked.setText(String.format("%.2f", daysWorked));
+        txtDailyRate.setText(String.format("%.2f", dailyRate));
+        txtBasicSalary.setText(String.format("%.2f", basicSalary));
+        txtGrossSalary.setText(String.format("%.2f", grossSalary));
+        txtSSS.setText(String.format("%.2f", sss));
+        txtPhilHealth.setText(String.format("%.2f", philHealth));
+        txtPagIbig.setText(String.format("%.2f", pagIbig));
+        txtTotalDed.setText(String.format("%.2f", totalDeductions));
+        txtNetPay.setText(String.format("%.2f", netPay));
+    }
+
+    private void savePayroll() {
+        Employee emp = (Employee) cmbEmployee.getSelectedItem();
+        if (emp == null) {
+            showWarning("Please select an employee.");
+            return;
+        }
+
+        double basic = Double.parseDouble(txtBasicSalary.getText());
+        double gross = Double.parseDouble(txtGrossSalary.getText());
+        if (gross <= 0 && Double.parseDouble(txtDaysWorked.getText()) <= 0) {
+            if (!confirmAction("Days worked is 0. Save anyway?")) return;
+        }
+
+        double allowance = parseAmount(txtAllowance.getText().trim(), "OT / Allowance");
+        double sss = parseAmount(txtSSS.getText().trim(), "SSS");
+        double philHealth = parseAmount(txtPhilHealth.getText().trim(), "PhilHealth");
+        double pagIbig = parseAmount(txtPagIbig.getText().trim(), "Pag-IBIG");
+        double otherDed = parseAmount(txtOtherDed.getText().trim(), "Other Deductions");
+        if (allowance < 0 || sss < 0 || philHealth < 0 || pagIbig < 0 || otherDed < 0) return;
+
+        gross = basic + allowance;
+        double totalDed = sss + philHealth + pagIbig + otherDed;
+        double netPay = gross - totalDed;
+
+        String payPeriod = txtStartDate.getText().trim() + " to " + txtEndDate.getText().trim();
+
+        String sql = "INSERT INTO payroll (employee_id, pay_period, days_worked, daily_rate, basic_salary, " +
+                     "overtime_allowance, gross_salary, sss_deduction, philhealth_deduction, pagibig_deduction, " +
+                     "other_deductions, total_deductions, net_pay) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pst = conn.prepareStatement(sql)) {
+            pst.setInt(1, emp.getEmployeeId());
+            pst.setString(2, payPeriod);
+            pst.setDouble(3, Double.parseDouble(txtDaysWorked.getText()));
+            pst.setDouble(4, Double.parseDouble(txtDailyRate.getText()));
+            pst.setDouble(5, basic);
+            pst.setDouble(6, allowance);
+            pst.setDouble(7, gross);
+            pst.setDouble(8, sss);
+            pst.setDouble(9, philHealth);
+            pst.setDouble(10, pagIbig);
+            pst.setDouble(11, otherDed);
+            pst.setDouble(12, totalDed);
+            pst.setDouble(13, netPay);
+
+            pst.executeUpdate();
+            showSuccess("Payroll report saved successfully!");
+            loadData(txtSearch.get
