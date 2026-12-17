@@ -103,3 +103,4 @@ public class PayrollFrame extends BaseModuleFrame {
         JButton btnPayslip = new JButton("View Payslip");
         JButton btnDelete = new JButton("Delete");
         JButton btnClear = new JButton("Clear");
+      
