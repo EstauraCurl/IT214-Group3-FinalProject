@@ -7,9 +7,10 @@ import java.sql.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 
-public class AttendanceFrame extends JFrame {
+// Inheritance + Abstraction: extends BaseModuleFrame
+public class AttendanceFrame extends BaseModuleFrame {
 
-    private JComboBox<EmployeeItem> cmbEmployee;
+    private JComboBox<Employee> cmbEmployee;
     private JTextField txtDate, txtTimeIn, txtTimeOut, txtRemarks, txtSearch;
     private JComboBox<String> cmbStatus;
     private JTable tblAttendance;
@@ -18,18 +19,14 @@ public class AttendanceFrame extends JFrame {
     private int selectedAttendanceId = -1;
 
     public AttendanceFrame() {
-        setTitle("Attendance Management - Member 2");
-        setSize(920, 560);
-        setLocationRelativeTo(null);
-        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setLayout(new BorderLayout(10, 10));
-
+        super("Attendance Management - Member 2", 920, 560);
         initComponents();
         loadEmployees();
-        loadAttendance("");
+        loadData("");
     }
 
-    private void initComponents() {
+    @Override
+    protected void initComponents() {
         // --- Top Form Panel ---
         JPanel formPanel = new JPanel(new GridBagLayout());
         formPanel.setBorder(BorderFactory.createTitledBorder("Record / Manage Attendance"));
@@ -76,7 +73,6 @@ public class AttendanceFrame extends JFrame {
 
         gbc.gridx = 0; gbc.gridy = 3; gbc.gridwidth = 4;
         formPanel.add(btnPanel, gbc);
-
         add(formPanel, BorderLayout.NORTH);
 
         // --- Center Search + Table Panel ---
@@ -91,7 +87,6 @@ public class AttendanceFrame extends JFrame {
         searchPanel.add(txtSearch);
         searchPanel.add(btnSearch);
         searchPanel.add(btnShowAll);
-
         centerPanel.add(searchPanel, BorderLayout.NORTH);
 
         String[] columns = {"ID", "Emp ID", "Employee Name", "Date", "Status", "Time In", "Time Out", "Remarks"};
@@ -104,7 +99,6 @@ public class AttendanceFrame extends JFrame {
         tblAttendance = new JTable(tableModel);
         tblAttendance.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         centerPanel.add(new JScrollPane(tblAttendance), BorderLayout.CENTER);
-
         add(centerPanel, BorderLayout.CENTER);
 
         // --- Event Listeners ---
@@ -122,10 +116,10 @@ public class AttendanceFrame extends JFrame {
         btnUpdate.addActionListener(e -> updateAttendance());
         btnDelete.addActionListener(e -> deleteAttendance());
         btnClear.addActionListener(e -> clearForm());
-        btnSearch.addActionListener(e -> loadAttendance(txtSearch.getText().trim()));
+        btnSearch.addActionListener(e -> loadData(txtSearch.getText().trim()));
         btnShowAll.addActionListener(e -> {
             txtSearch.setText("");
-            loadAttendance("");
+            loadData("");
         });
 
         tblAttendance.addMouseListener(new MouseAdapter() {
@@ -148,19 +142,26 @@ public class AttendanceFrame extends JFrame {
 
     private void loadEmployees() {
         cmbEmployee.removeAllItems();
-        String sql = "SELECT employee_id, full_name FROM employees ORDER BY full_name ASC";
+        String sql = "SELECT employee_id, full_name, position, department FROM employees ORDER BY full_name ASC";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement pst = conn.prepareStatement(sql);
              ResultSet rs = pst.executeQuery()) {
             while (rs.next()) {
-                cmbEmployee.addItem(new EmployeeItem(rs.getInt("employee_id"), rs.getString("full_name")));
+                // Uses shared Employee model class (Encapsulation)
+                cmbEmployee.addItem(new Employee(
+                    rs.getInt("employee_id"),
+                    rs.getString("full_name"),
+                    rs.getString("position"),
+                    rs.getString("department")
+                ));
             }
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Error loading employees: " + ex.getMessage(), "DB Error", JOptionPane.ERROR_MESSAGE);
+            showError("Error loading employees: " + ex.getMessage());
         }
     }
 
-    private void loadAttendance(String keyword) {
+    @Override
+    protected void loadData(String keyword) {
         tableModel.setRowCount(0);
         String sql = "SELECT a.attendance_id, a.employee_id, e.full_name, a.attendance_date, " +
                      "a.status, a.time_in, a.time_out, a.remarks " +
@@ -191,14 +192,14 @@ public class AttendanceFrame extends JFrame {
                 }
             }
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Error loading attendance: " + ex.getMessage(), "DB Error", JOptionPane.ERROR_MESSAGE);
+            showError("Error loading attendance: " + ex.getMessage());
         }
     }
 
     private void recordAttendance() {
-        EmployeeItem emp = (EmployeeItem) cmbEmployee.getSelectedItem();
+        Employee emp = (Employee) cmbEmployee.getSelectedItem();
         if (emp == null) {
-            JOptionPane.showMessageDialog(this, "No employee selected.");
+            showWarning("No employee selected.");
             return;
         }
 
@@ -216,7 +217,7 @@ public class AttendanceFrame extends JFrame {
 
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement pst = conn.prepareStatement(sql)) {
-            pst.setInt(1, emp.id);
+            pst.setInt(1, emp.getEmployeeId());
             pst.setDate(2, dateVal);
             pst.setString(3, cmbStatus.getSelectedItem().toString());
             if (timeInVal != null) pst.setTime(4, timeInVal); else pst.setNull(4, Types.TIME);
@@ -224,23 +225,23 @@ public class AttendanceFrame extends JFrame {
             pst.setString(6, txtRemarks.getText().trim());
 
             pst.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Attendance recorded successfully!");
+            showSuccess("Attendance recorded successfully!");
             clearForm();
-            loadAttendance(txtSearch.getText().trim());
+            loadData(txtSearch.getText().trim());
         } catch (SQLIntegrityConstraintViolationException dup) {
-            JOptionPane.showMessageDialog(this, "Attendance for this employee on this date already exists.", "Duplicate Record", JOptionPane.WARNING_MESSAGE);
+            showWarning("Attendance for this employee on this date already exists.");
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Error recording attendance: " + ex.getMessage(), "DB Error", JOptionPane.ERROR_MESSAGE);
+            showError("Error recording attendance: " + ex.getMessage());
         }
     }
 
     private void updateAttendance() {
         if (selectedAttendanceId == -1) {
-            JOptionPane.showMessageDialog(this, "Please select a record from the table first.");
+            showWarning("Please select a record from the table first.");
             return;
         }
 
-        EmployeeItem emp = (EmployeeItem) cmbEmployee.getSelectedItem();
+        Employee emp = (Employee) cmbEmployee.getSelectedItem();
         Date dateVal = parseDate(txtDate.getText().trim());
         if (emp == null || dateVal == null) return;
 
@@ -255,7 +256,7 @@ public class AttendanceFrame extends JFrame {
 
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement pst = conn.prepareStatement(sql)) {
-            pst.setInt(1, emp.id);
+            pst.setInt(1, emp.getEmployeeId());
             pst.setDate(2, dateVal);
             pst.setString(3, cmbStatus.getSelectedItem().toString());
             if (timeInVal != null) pst.setTime(4, timeInVal); else pst.setNull(4, Types.TIME);
@@ -264,37 +265,37 @@ public class AttendanceFrame extends JFrame {
             pst.setInt(7, selectedAttendanceId);
 
             pst.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Attendance updated successfully!");
+            showSuccess("Attendance updated successfully!");
             clearForm();
-            loadAttendance(txtSearch.getText().trim());
+            loadData(txtSearch.getText().trim());
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Error updating attendance: " + ex.getMessage(), "DB Error", JOptionPane.ERROR_MESSAGE);
+            showError("Error updating attendance: " + ex.getMessage());
         }
     }
 
     private void deleteAttendance() {
         if (selectedAttendanceId == -1) {
-            JOptionPane.showMessageDialog(this, "Please select a record from the table first.");
+            showWarning("Please select a record from the table first.");
             return;
         }
 
-        int confirm = JOptionPane.showConfirmDialog(this, "Delete this attendance record?", "Confirm Delete", JOptionPane.YES_NO_OPTION);
-        if (confirm != JOptionPane.YES_OPTION) return;
+        if (!confirmAction("Delete this attendance record?")) return;
 
         String sql = "DELETE FROM attendance WHERE attendance_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement pst = conn.prepareStatement(sql)) {
             pst.setInt(1, selectedAttendanceId);
             pst.executeUpdate();
-            JOptionPane.showMessageDialog(this, "Attendance deleted!");
+            showSuccess("Attendance deleted successfully!");
             clearForm();
-            loadAttendance(txtSearch.getText().trim());
+            loadData(txtSearch.getText().trim());
         } catch (SQLException ex) {
-            JOptionPane.showMessageDialog(this, "Error deleting attendance: " + ex.getMessage(), "DB Error", JOptionPane.ERROR_MESSAGE);
+            showError("Error deleting attendance: " + ex.getMessage());
         }
     }
 
-    private void clearForm() {
+    @Override
+    protected void clearForm() {
         selectedAttendanceId = -1;
         txtDate.setText(LocalDate.now().toString());
         cmbStatus.setSelectedIndex(0);
@@ -306,7 +307,7 @@ public class AttendanceFrame extends JFrame {
 
     private void selectEmployeeById(int empId) {
         for (int i = 0; i < cmbEmployee.getItemCount(); i++) {
-            if (cmbEmployee.getItemAt(i).id == empId) {
+            if (cmbEmployee.getItemAt(i).getEmployeeId() == empId) {
                 cmbEmployee.setSelectedIndex(i);
                 break;
             }
@@ -317,7 +318,7 @@ public class AttendanceFrame extends JFrame {
         try {
             return Date.valueOf(LocalDate.parse(text));
         } catch (DateTimeParseException e) {
-            JOptionPane.showMessageDialog(this, "Invalid Date format. Use YYYY-MM-DD (e.g., 2026-12-11).", "Input Error", JOptionPane.WARNING_MESSAGE);
+            showWarning("Invalid Date format. Use YYYY-MM-DD (e.g., 2026-12-17).");
             return null;
         }
     }
@@ -325,26 +326,11 @@ public class AttendanceFrame extends JFrame {
     private Time parseTime(String text, String fieldName) {
         if (text.isEmpty()) return null;
         try {
-            String normalized = text.length() == 5 ? text + ":00" : text; // Accepts HH:MM or HH:MM:SS
+            String normalized = text.length() == 5 ? text + ":00" : text;
             return Time.valueOf(normalized);
         } catch (IllegalArgumentException e) {
-            JOptionPane.showMessageDialog(this, "Invalid " + fieldName + " format. Use HH:MM:SS (e.g., 08:00:00).", "Input Error", JOptionPane.WARNING_MESSAGE);
+            showWarning("Invalid " + fieldName + " format. Use HH:MM:SS (e.g., 08:00:00).");
             return null;
-        }
-    }
-
-    private static class EmployeeItem {
-        int id;
-        String name;
-
-        EmployeeItem(int id, String name) {
-            this.id = id;
-            this.name = name;
-        }
-
-        @Override
-        public String toString() {
-            return id + " - " + name;
         }
     }
 
