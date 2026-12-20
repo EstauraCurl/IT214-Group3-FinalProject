@@ -3,9 +3,9 @@
 A Java Swing desktop application with MySQL (JDBC) integration that automates employee management, daily attendance tracking, salary rates, workdays calculation, and payroll report generation.
 
 ## Group 3 Members & Modules
-- **Member 1 – Bual** (`PayrollApp.java`, `DashboardFrame.java`): Login, Main Dashboard, Employees CRUD
+- **Member 1 – Rye Bual** (`PayrollApp.java`, `DashboardFrame.java`): Login, Main Dashboard, Employees CRUD
 - **Member 2 – Curl Ganuhay Estaura (Leader)** (`AttendanceFrame.java`, `DBConnection.java`): Attendance Management CRUD, Search, Database Setup
-- **Member 3 – [Member 3 Name]** (`SalaryRatesFrame.java`): Salary Rates & Workdays Calculation
+- **Member 3 – Rezza Mae Tac-an** (`SalaryRatesFrame.java`): Salary Rates & Workdays Calculation
 - **Member 4 – James Ochea** (`PayrollFrame.java`): Payroll Computation, Deductions, Net Pay, Reports & Payslip
 
 ## Technologies Used
